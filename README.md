@@ -20,6 +20,8 @@ uv run pytest -q
 ./scripts/check-openapi-export.sh   # 一键验证能力契约→OpenAPI 导出（含单测+本地断言+线上对比）
 ```
 
+> **涉及密码/密钥？先看 [密码与密钥配置指南](SECRETS.md)**：Neo4j 密码怎么和容器对齐（前端「写入 Neo4j」不传密码，全靠服务端 `NEO4J_PASSWORD`）、可选的大模型 API Key、模板里 `APP_SECRET_*` 的用法，以及公开仓库提交前的安全检查。
+
 ### 大模型配置
 
 `intent_support` 场景走真实模型，默认本地 Ollama `qwen3:8b`（不花钱、可离线）。模型在 `config/app.yaml` 里配：
@@ -56,7 +58,7 @@ uv run config-agent chat --port 8766 --model test # 换端口 / 用 mock 模型
 **配置即知识图谱（5.2）**：`knowledge_graph.py` 从 `AppConfig` 构建图——节点 `Capability / Executor / Scenario / Step / Mapping`，边 `(Capability)-[:SUPPORTED_BY]->(Executor)`（从执行器反向声明的 capabilities 建）、`(Capability)-[:USED_IN]->(Scenario)`、`(Step)-[:DEPENDS_ON]->(Step)`、`(Mapping)-[:TARGETS]->(Capability)`。树状 YAML 看不出的「多个能力共享同一执行器」在图上直接可查。
 
 - **推理推荐**：`recommend(name, description, fields)` 用相似度找相似能力 → 沿 `SUPPORTED_BY` 聚合它们共享的执行器并打分 → 对比 input_schema 给出"需新增字段"提示。例如"拼多多订单查询 + pdd_order_id"会推荐复用现有执行器并提示补 `pdd_order_id` 字段。
-- **Neo4j**：`to_cypher()` 导出幂等 `MERGE` 语句；`sync_to_neo4j()` 走 Neo4j HTTP 事务 API（零 driver 依赖）写入。Docker 启动：`docker run -d --name config-graph-neo4j -p 7474:7474 -p 7687:7687 -e NEO4J_AUTH=neo4j/${NEO4J_PASSWORD:-你的密码} neo4j:5.26-community`（前端「写入 Neo4j」的密码从环境变量 `NEO4J_PASSWORD` 读取，不写死在代码里），前端「写入 Neo4j」按钮一键导入，之后在 `http://127.0.0.1:7474` 用 Cypher 查询（如 `MATCH (c:Capability)-[:SUPPORTED_BY]->(e:Executor) RETURN c.name, e.name`）。图构建/推理/Cypher 导出全是纯函数，不依赖 Neo4j 在线。测试见 `tests/test_knowledge_graph.py`。
+- **Neo4j**：`to_cypher()` 导出幂等 `MERGE` 语句；`sync_to_neo4j()` 走 Neo4j HTTP 事务 API（零 driver 依赖）写入。Docker 启动：`docker run -d --name config-graph-neo4j -p 7474:7474 -p 7687:7687 -e NEO4J_AUTH=neo4j/${NEO4J_PASSWORD:-你的密码} neo4j:5.26-community`（前端「写入 Neo4j」的密码从环境变量 `NEO4J_PASSWORD` 读取，不写死在代码里；怎么和容器密码对齐见 [SECRETS.md](SECRETS.md)），前端「写入 Neo4j」按钮一键导入，之后在 `http://127.0.0.1:7474` 用 Cypher 查询（如 `MATCH (c:Capability)-[:SUPPORTED_BY]->(e:Executor) RETURN c.name, e.name`）。图构建/推理/Cypher 导出全是纯函数，不依赖 Neo4j 在线。测试见 `tests/test_knowledge_graph.py`。
 
 **运行时配置演化（5.3）**：`runtime_evolution.py` 让配置从"人写的"变成"数据驱动、自适应的"。数据流：ScenarioStep 执行 → `MetricStore` 采集观测（成功/超时/失败 + 耗时 + 尝试次数，滑动窗口）→ `EvolutionEngine.evaluate()` 按规则评估 → 产出提案 → `apply_proposal()` 原子落盘 + 热加载。
 
