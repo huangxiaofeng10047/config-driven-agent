@@ -1,0 +1,12 @@
+name: query_order_slowdown
+description: query_order 步骤连续超时时，自动放宽超时、加重试并告警（ERP API 变慢）
+target_scenario: order_support
+target_step: query_order
+trigger:
+  consecutive_timeouts: 10
+actions:
+  timeout: 30
+  retries: 2
+  alert: "ERP API响应变慢，建议联系供应商"
+cooldown_seconds: 300
+enabled: true

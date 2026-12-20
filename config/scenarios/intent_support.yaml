@@ -1,0 +1,15 @@
+name: intent_support
+description: Pydantic AI 驱动的意图分类（结构化输出 + 业务规则校验）
+start_step: classify_intent
+input_schema:
+  type: object
+  properties:
+    text: {type: string}
+  required: [text]
+steps:
+  - name: classify_intent
+    capability: classify_intent
+    args:
+      text: "{{ input.text }}"
+      # now() 是注册的自定义 global，不是 Jinja 默认能力
+      recovered_at: "{{ now().isoformat() }}"

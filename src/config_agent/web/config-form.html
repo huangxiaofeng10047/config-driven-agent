@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>配置表单 · 填表生成 YAML</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+         background: #0f1115; color: #e6e8eb; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 24px 20px 60px; }
+  a { color: #6cb6ff; text-decoration: none; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #9aa3b2; margin-bottom: 20px; font-size: 13px; }
+  .cols { display: grid; grid-template-columns: 220px 1fr; gap: 20px; }
+  .panel { background: #171a21; border: 1px solid #2a2f3a; border-radius: 10px; padding: 16px; }
+  .cap-list { display: flex; flex-direction: column; gap: 4px; max-height: 70vh; overflow: auto; }
+  .cap { padding: 8px 10px; border-radius: 7px; cursor: pointer; border: 1px solid transparent; }
+  .cap:hover { background: #1e222b; }
+  .cap.active { background: #1d2b3a; border-color: #35547a; color: #9fd0ff; }
+  .cap small { display: block; color: #7b8494; font-size: 11px; margin-top: 2px; }
+  label { display: block; font-weight: 500; margin: 12px 0 4px; font-size: 13px; }
+  .req { color: #ff7b72; margin-left: 3px; }
+  input, select, textarea { width: 100%; padding: 8px 10px; border: 1px solid #333a47;
+    border-radius: 7px; background: #0f1115; color: #e6e8eb; font: inherit; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: #4a7fb5; }
+  .hint { color: #7b8494; font-size: 11px; margin-top: 2px; }
+  .obj { border-left: 2px solid #2f3a4a; padding-left: 14px; margin: 10px 0; }
+  .obj-title { color: #b9c2d0; font-weight: 500; margin-top: 10px; }
+  .btn-row { display: flex; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
+  button { padding: 8px 16px; border-radius: 7px; border: 1px solid #35547a;
+    background: #1d3a5c; color: #dceaff; cursor: pointer; font: inherit; }
+  button:hover { background: #264a75; }
+  button.ghost { background: transparent; border-color: #3a4150; color: #c7ced9; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  pre { background: #0b0d11; border: 1px solid #2a2f3a; border-radius: 8px; padding: 14px;
+    overflow: auto; font: 12px/1.6 ui-monospace, Menlo, Consolas, monospace; color: #c8e0ff; }
+  .msg { margin-top: 12px; padding: 10px 12px; border-radius: 7px; font-size: 13px; }
+  .msg.err { background: #3d1f22; color: #ffb4ae; border: 1px solid #6b2b2b; }
+  .msg.ok { background: #173324; color: #9ce8b4; border: 1px solid #2c5c3d; }
+  .empty { color: #7b8494; padding: 40px 10px; text-align: center; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 10px; background: #263140;
+    color: #9fb4cc; font-size: 11px; margin-left: 6px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 18px; border-bottom: 1px solid #2a2f3a; }
+  .tab { padding: 8px 16px; cursor: pointer; border: none; border-bottom: 2px solid transparent;
+    background: transparent; color: #9aa3b2; border-radius: 0; }
+  .tab:hover { background: transparent; color: #dceaff; }
+  .tab.active { color: #9fd0ff; border-bottom-color: #4a7fb5; }
+  .view { display: none; }
+  .view.active { display: block; }
+  .kv { color: #b9c2d0; font-size: 12px; margin: 4px 0; }
+  .kv code { color: #9fd0ff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>配置表单 <span class="pill">填表 → YAML</span></h1>
+  <div class="sub">
+    两条「最后一公里」：<b>填表</b>（人按 input_schema 填）或 <b>AI 生成</b>（LLM 按映射契约生成），都经后端严格校验再吐 YAML。
+    <a href="/">← 返回对话</a>
+  </div>
+  <div class="tabs">
+    <button class="tab active" data-view="form">填表生成</button>
+    <button class="tab" data-view="ai">AI 配置专家</button>
+    <button class="tab" data-view="graph">知识图谱</button>
+    <button class="tab" data-view="evo">运行时演化</button>
+  </div>
+
+  <div class="view active" id="view-form">
+    <div class="cols">
+      <div class="panel">
+        <div style="font-weight:500;margin-bottom:8px">能力列表</div>
+        <div class="cap-list" id="caps"><div class="empty">加载中…</div></div>
+      </div>
+      <div class="panel">
+        <div id="form-area"><div class="empty">← 请从左侧选择一个能力</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="view" id="view-ai">
+    <div class="cols">
+      <div class="panel">
+        <div style="font-weight:500;margin-bottom:8px">映射契约</div>
+        <div class="cap-list" id="maps"><div class="empty">加载中…</div></div>
+      </div>
+      <div class="panel">
+        <div id="ai-area"><div class="empty">← 请从左侧选择一个映射契约</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="view" id="view-graph">
+    <div class="sub" style="margin-bottom:14px">
+      配置即知识图谱：把 YAML 投影成图（能力/执行器/场景/映射节点 + 共享/使用/依赖/指向边），
+      可推理复用、导出 Cypher 导入 Neo4j。<a href="#" id="graph-refresh">刷新</a>
+    </div>
+    <div id="graph-stats" class="empty">加载中…</div>
+    <div class="cols" style="margin-top:12px">
+      <div class="panel">
+        <div class="obj-title">节点与关系</div>
+        <div id="graph-view" class="cap-list" style="max-height:420px;overflow:auto"><div class="empty">加载中…</div></div>
+      </div>
+      <div class="panel">
+        <div class="obj-title">新增能力 · 推理推荐</div>
+        <div class="hint" style="margin-bottom:8px">输入要新增的能力，图谱会找相似能力、推荐复用执行器、提示需补字段。</div>
+        <input id="g-name" placeholder="能力名，如 query_pdd_order" style="width:100%;margin-bottom:8px">
+        <input id="g-desc" placeholder="描述，如 拼多多订单查询" style="width:100%;margin-bottom:8px">
+        <input id="g-fields" placeholder="字段，逗号分隔，如 pdd_order_id,amount" style="width:100%;margin-bottom:10px">
+        <div class="btn-row">
+          <button type="button" id="g-recommend">推理推荐</button>
+          <button type="button" class="ghost" id="g-cypher">导出 Cypher</button>
+          <button type="button" class="ghost" id="g-sync">写入 Neo4j</button>
+        </div>
+        <div id="g-out"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="view" id="view-evo">
+    <div class="sub" style="margin-bottom:14px">
+      运行时配置演化（5.3）：监控采集每个 ScenarioStep 的失败率/耗时/成功率，规则达标时 Agent 自动改配置。
+      默认只预览提案，点「应用提案」才原子落盘并热加载。
+    </div>
+    <div class="cols">
+      <div class="panel">
+        <div class="obj-title">演化规则契约 <span class="pill" id="evo-rule-count">0 条</span></div>
+        <div id="evo-rules" class="cap-list" style="max-height:260px;overflow:auto"><div class="empty">加载中…</div></div>
+
+        <div class="obj-title" style="margin-top:16px">模拟生产监控</div>
+        <div class="hint" style="margin-bottom:8px">批量注入观测，模拟 query_order 连续超时。窗口上限 100 条。</div>
+        <label>场景 / 步骤</label>
+        <input id="evo-scenario" value="order_support" style="margin-bottom:6px">
+        <input id="evo-step" value="query_order" style="margin-bottom:10px">
+        <div class="btn-row" style="margin-top:0">
+          <button type="button" id="evo-simulate">注入 10 次超时</button>
+          <button type="button" class="ghost" id="evo-reset">清空指标</button>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="obj-title">实时指标快照</div>
+        <div id="evo-metrics" class="empty">加载中…</div>
+        <div class="obj-title" style="margin-top:16px">评估与提案</div>
+        <div class="btn-row" style="margin-top:0">
+          <button type="button" id="evo-evaluate">评估规则</button>
+        </div>
+        <div id="evo-out" style="margin-top:12px"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $caps = document.getElementById('caps');
+const $form = document.getElementById('form-area');
+let forms = [];
+let current = null;
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function loadForms() {
+  try {
+    const r = await fetch('/api/config/forms');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    forms = await r.json();
+    renderCaps();
+    if (forms.length) select(0);
+  } catch (e) {
+    $caps.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+  }
+}
+
+function renderCaps() {
+  $caps.innerHTML = forms.map((f, i) =>
+    `<div class="cap" data-i="${i}">${esc(f.name)}<small>${esc((f.description || '').slice(0, 40))}</small></div>`
+  ).join('');
+  $caps.querySelectorAll('.cap').forEach(el => {
+    el.addEventListener('click', () => select(Number(el.dataset.i)));
+  });
+}
+
+function select(i) {
+  current = forms[i];
+  $caps.querySelectorAll('.cap').forEach((el, j) => el.classList.toggle('active', j === i));
+  renderForm();
+}
+
+// 递归渲染 JSON Schema → 表单控件（零依赖，覆盖 string/number/integer/boolean/enum/object/array）
+function fieldHtml(name, schema, required, prefix) {
+  const key = prefix ? prefix + '.' + name : name;
+  // anyOf（如 amount 的 number|string）没有单一 type：按文本输入，交给后端 JSON Schema 校验类型。
+  const type = schema.type || 'string';
+  const req = required.includes(name) ? '<span class="req">*</span>' : '';
+  const desc = schema.description ? `<div class="hint">${esc(schema.description)}</div>` : '';
+  let input = '';
+  if (type === 'object') {
+    const props = schema.properties || {};
+    const inner = Object.keys(props).map(k =>
+      fieldHtml(k, props[k], schema.required || [], key)
+    ).join('');
+    return `<div class="obj"><div class="obj-title">${esc(name)}</div>${inner}</div>`;
+  } else if (type === 'array') {
+    input = `<textarea data-key="${key}" rows="3" placeholder='JSON 数组，如 ["a","b"]'></textarea>`;
+  } else if (type === 'boolean') {
+    input = `<select data-key="${key}"><option value="true">true</option><option value="false">false</option></select>`;
+  } else if (schema.enum) {
+    input = `<select data-key="${key}">${schema.enum.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('')}</select>`;
+  } else if (type === 'number' || type === 'integer') {
+    input = `<input data-key="${key}" type="number" ${type === 'integer' ? 'step="1"' : 'step="any"'} placeholder="${type}">`;
+  } else {
+    input = `<input data-key="${key}" type="text" placeholder="string">`;
+  }
+  return `<div><label>${esc(name)}${req}</label>${input}${desc}</div>`;
+}
+
+function renderForm() {
+  const schema = current.input_schema || {};
+  const props = schema.properties || {};
+  const body = Object.keys(props).length
+    ? Object.keys(props).map(k => fieldHtml(k, props[k], schema.required || [], '')).join('')
+    : '<div class="empty">该能力无需输入参数</div>';
+  $form.innerHTML = `
+    <h2 style="font-size:16px;margin:0 0 2px">${esc(current.name)}</h2>
+    <div class="hint" style="margin-bottom:12px">${esc(current.description || '')}</div>
+    <form id="cfg">${body}
+      <div class="btn-row">
+        <button type="button" id="preview">生成 YAML 预览</button>
+        <button type="button" class="ghost" id="save">校验并写入 config/generated/</button>
+      </div>
+    </form>
+    <div id="out"></div>`;
+  document.getElementById('preview').onclick = () => run(false);
+  document.getElementById('save').onclick = () => run(true);
+}
+
+// 从 data-key 收集值，点号还原成嵌套对象；空值跳过（可选字段不传）
+function collect() {
+  const root = {};
+  $form.querySelectorAll('[data-key]').forEach(el => {
+    const raw = el.value.trim();
+    if (raw === '') return;
+    const key = el.dataset.key;
+    const schema = schemaFor(key);
+    let value = raw;
+    if (schema && (schema.type === 'number' || schema.type === 'integer')) value = Number(raw);
+    else if (schema && schema.type === 'boolean') value = raw === 'true';
+    else if (schema && schema.type === 'array') { try { value = JSON.parse(raw); } catch { value = raw; } }
+    const parts = key.split('.');
+    let node = root;
+    parts.forEach((p, i) => {
+      if (i === parts.length - 1) node[p] = value;
+      else { node[p] = node[p] || {}; node = node[p]; }
+    });
+  });
+  return root;
+}
+
+function schemaFor(key) {
+  const parts = key.split('.');
+  let node = current.input_schema || {};
+  for (const p of parts) {
+    node = (node.properties || {})[p];
+    if (!node) return null;
+  }
+  return node;
+}
+
+async function run(write) {
+  const $out = document.getElementById('out');
+  const values = collect();
+  $out.innerHTML = '<div class="msg">生成中…</div>';
+  try {
+    const r = await fetch('/api/config/render', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({capability: current.name, values, write})
+    });
+    const data = await r.json();
+    if (!r.ok) {
+      $out.innerHTML = `<div class="msg err">校验失败：${esc(data.detail || JSON.stringify(data))}</div>`;
+      return;
+    }
+    const saved = data.written ? `<div class="msg ok">已写入：${esc(data.path)}</div>` : '';
+    $out.innerHTML = `${saved}
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
+        <strong>生成的 YAML</strong>
+        <button class="ghost" id="copy">复制</button>
+      </div>
+      <pre id="yaml">${esc(data.yaml)}</pre>`;
+    document.getElementById('copy').onclick = () => {
+      navigator.clipboard.writeText(data.yaml).then(() => {
+        document.getElementById('copy').textContent = '已复制 ✓';
+      });
+    };
+  } catch (e) {
+    $out.innerHTML = `<div class="msg err">请求失败：${esc(e.message)}</div>`;
+  }
+}
+
+// ===== Tab 切换 =====
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === t));
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + t.dataset.view));
+  });
+});
+
+// ===== AI 配置专家：映射契约 → LLM → YAML =====
+const $maps = document.getElementById('maps');
+const $ai = document.getElementById('ai-area');
+let mappings = [];
+let currentMap = null;
+
+async function loadMappings() {
+  try {
+    const r = await fetch('/api/config/mappings');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    mappings = await r.json();
+    $maps.innerHTML = mappings.length
+      ? mappings.map((m, i) => `<div class="cap" data-i="${i}">${esc(m.name)}<small>${esc((m.description || '').slice(0, 40))}</small></div>`).join('')
+      : '<div class="empty">未声明映射契约（config/mappings/*.yaml）</div>';
+    $maps.querySelectorAll('.cap').forEach(el => {
+      el.addEventListener('click', () => selectMap(Number(el.dataset.i)));
+    });
+  } catch (e) {
+    $maps.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+  }
+}
+
+function selectMap(i) {
+  currentMap = mappings[i];
+  $maps.querySelectorAll('.cap').forEach((el, j) => el.classList.toggle('active', j === i));
+  const m = currentMap;
+  const fm = Object.entries(m.field_mapping || {}).map(([k, v]) => `<div class="kv"><code>${esc(k)}</code> → <code>${esc(v)}</code></div>`).join('');
+  const sm = Object.entries(m.status_mapping || {}).map(([k, v]) => `<div class="kv"><code>${esc(k)}</code> → <code>${esc(v)}</code></div>`).join('');
+  $ai.innerHTML = `
+    <h2 style="font-size:16px;margin:0 0 2px">${esc(m.name)}</h2>
+    <div class="hint" style="margin-bottom:12px">${esc(m.description || '')}</div>
+    <div class="obj-title">字段映射</div>${fm || '<div class="hint">无</div>'}
+    <div class="obj-title">状态映射</div>${sm || '<div class="hint">无</div>'}
+    <div class="hint" style="margin-top:10px">生成结果经 CapabilitySpec 契约校验 + 映射落地校验；默认只预览。</div>
+    <div class="btn-row">
+      <button type="button" id="ai-preview">AI 生成预览</button>
+      <button type="button" class="ghost" id="ai-save">生成并写入 config/generated/</button>
+    </div>
+    <div id="ai-out"></div>`;
+  document.getElementById('ai-preview').onclick = () => runAI(false);
+  document.getElementById('ai-save').onclick = () => runAI(true);
+}
+
+async function runAI(write) {
+  const $out = document.getElementById('ai-out');
+  $out.innerHTML = '<div class="msg">LLM 生成中（可能需要几秒）…</div>';
+  try {
+    const r = await fetch('/api/config/generate', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({mapping: currentMap.name, write})
+    });
+    const data = await r.json();
+    if (!r.ok) {
+      $out.innerHTML = `<div class="msg err">生成失败：${esc(data.detail || JSON.stringify(data))}</div>`;
+      return;
+    }
+    const saved = data.written ? `<div class="msg ok">已写入：${esc(data.path)}</div>` : '';
+    $out.innerHTML = `${saved}
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
+        <strong>生成的 YAML</strong>
+        <button class="ghost" id="ai-copy">复制</button>
+      </div>
+      <pre id="ai-yaml">${esc(data.yaml)}</pre>`;
+    document.getElementById('ai-copy').onclick = () => {
+      navigator.clipboard.writeText(data.yaml).then(() => {
+        document.getElementById('ai-copy').textContent = '已复制 ✓';
+      });
+    };
+  } catch (e) {
+    $out.innerHTML = `<div class="msg err">请求失败：${esc(e.message)}</div>`;
+  }
+}
+
+// ===== 知识图谱（5.2）：构建 / 推理 / Cypher / 写 Neo4j =====
+let graphData = null;
+
+async function loadGraph() {
+  const $stats = document.getElementById('graph-stats');
+  const $view = document.getElementById('graph-view');
+  try {
+    const r = await fetch('/api/graph');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    graphData = await r.json();
+    const s = graphData.stats;
+    $stats.className = 'msg ok';
+    $stats.innerHTML = `节点 <b>${s.nodes}</b> · 关系 <b>${s.edges}</b> &nbsp;|&nbsp; ` +
+      Object.entries(s.by_label).map(([k, v]) => `${k} ${v}`).join(' · ') +
+      ` &nbsp;|&nbsp; ` + Object.entries(s.by_type).map(([k, v]) => `${k} ${v}`).join(' · ');
+
+    const shared = Object.entries(graphData.shared_executors || {})
+      .filter(([, caps]) => caps.length > 1)
+      .map(([exe, caps]) => `<div class="kv"><code>${esc(exe.split(':')[1])}</code> 支撑 ${caps.length} 个能力：${caps.map(c => esc(c.split(':')[1])).join(', ')}</div>`)
+      .join('');
+    const rels = graphData.edges.map(e =>
+      `<div class="kv">${esc(e.source.split(':').slice(1).join(':'))} <b>-[:${esc(e.type)}]-></b> ${esc(e.target.split(':').slice(1).join(':'))}</div>`
+    ).join('');
+    $view.innerHTML = `<div class="obj-title">共享执行器（树状 YAML 看不出的关系）</div>${shared || '<div class="hint">无共享</div>'}` +
+      `<div class="obj-title" style="margin-top:12px">全部关系 (${graphData.edges.length})</div>${rels}`;
+  } catch (e) {
+    $stats.className = 'msg err';
+    $stats.textContent = '加载失败：' + e.message;
+  }
+}
+
+document.getElementById('graph-refresh').onclick = (ev) => { ev.preventDefault(); loadGraph(); };
+document.getElementById('g-recommend').onclick = async () => {
+  const $out = document.getElementById('g-out');
+  const name = document.getElementById('g-name').value.trim();
+  if (!name) { $out.innerHTML = '<div class="msg err">请填能力名</div>'; return; }
+  const desc = document.getElementById('g-desc').value.trim();
+  const fields = document.getElementById('g-fields').value.split(',').map(s => s.trim()).filter(Boolean);
+  $out.innerHTML = '<div class="msg">推理中…</div>';
+  try {
+    const r = await fetch('/api/graph/recommend', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({name, description: desc, fields})
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || JSON.stringify(data));
+    const sim = (data.similar_capabilities || []).map(x => `<div class="kv"><code>${esc(x.name)}</code> 相似度 ${x.score}</div>`).join('') || '<div class="hint">无</div>';
+    const exe = (data.recommended_executors || []).map(x => `<div class="kv"><code>${esc(x.name)}</code> (${esc(x.kind)}) 分 ${x.score} · 共享：${(x.shared_with || []).map(esc).join(', ')}</div>`).join('') || '<div class="hint">无</div>';
+    const hints = (data.hints || []).map(h => `<div class="kv">• ${esc(h)}</div>`).join('');
+    $out.innerHTML = `<div class="msg ok">推理完成</div>
+      <div class="obj-title">相似能力</div>${sim}
+      <div class="obj-title">推荐复用执行器</div>${exe}
+      <div class="obj-title">建议</div>${hints}`;
+  } catch (e) {
+    $out.innerHTML = `<div class="msg err">推理失败：${esc(e.message)}</div>`;
+  }
+};
+
+document.getElementById('g-cypher').onclick = async () => {
+  const $out = document.getElementById('g-out');
+  try {
+    const r = await fetch('/api/graph/cypher');
+    const data = await r.json();
+    $out.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px">
+      <strong>Cypher（幂等 MERGE）</strong><button class="ghost" id="cy-copy">复制</button></div>
+      <pre id="cy-text">${esc(data.cypher)}</pre>`;
+    document.getElementById('cy-copy').onclick = () => {
+      navigator.clipboard.writeText(data.cypher).then(() => { document.getElementById('cy-copy').textContent = '已复制 ✓'; });
+    };
+  } catch (e) {
+    $out.innerHTML = `<div class="msg err">导出失败：${esc(e.message)}</div>`;
+  }
+};
+
+document.getElementById('g-sync').onclick = async () => {
+  const $out = document.getElementById('g-out');
+  $out.innerHTML = '<div class="msg">写入 Neo4j 中…</div>';
+  try {
+    const r = await fetch('/api/graph/sync', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({uri: 'http://127.0.0.1:7474', user: 'neo4j'})
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || JSON.stringify(data));
+    $out.innerHTML = `<div class="msg ok">写入成功：${data.statements} 条语句，counters=${esc(JSON.stringify(data.counters || {}))}</div>`;
+  } catch (e) {
+    $out.innerHTML = `<div class="msg err">写入失败：${esc(e.message)}</div>`;
+  }
+};
+
+// ===== 5.3 运行时配置演化 =====
+let lastProposals = [];
+
+async function loadEvolution() {
+  try {
+    const [rulesRes, metricsRes] = await Promise.all([
+      fetch('/api/evolution/rules'),
+      fetch('/api/evolution/metrics')
+    ]);
+    const rules = await rulesRes.json();
+    const metrics = await metricsRes.json();
+    document.getElementById('evo-rule-count').textContent = rules.length + ' 条';
+    const $rules = document.getElementById('evo-rules');
+    $rules.innerHTML = rules.length ? rules.map(r => {
+      const t = r.trigger || {};
+      const a = r.actions || {};
+      const conds = [];
+      if (t.consecutive_timeouts != null) conds.push('连续超时≥' + t.consecutive_timeouts);
+      if (t.failure_rate_above != null) conds.push('失败率>' + Math.round(t.failure_rate_above * 100) + '%');
+      if (t.p95_duration_above_ms != null) conds.push('p95>' + t.p95_duration_above_ms + 'ms');
+      const acts = [];
+      if (a.timeout != null) acts.push('timeout→' + a.timeout + 's');
+      if (a.retries != null) acts.push('retries→' + a.retries);
+      if (a.alert) acts.push('告警');
+      return `<div class="cap" style="cursor:default">
+        <b>${esc(r.name)}</b> ${r.enabled ? '' : '<span class="pill">已禁用</span>'}
+        <small>目标 ${esc(r.target_scenario)}.${esc(r.target_step)}</small>
+        <small>触发：${esc(conds.join(' / ') || '—')}</small>
+        <small>动作：${esc(acts.join(' · ') || '—')}</small>
+        ${a.alert ? `<small style="color:#ffcf8b">告警语：${esc(a.alert)}</small>` : ''}
+      </div>`;
+    }).join('') : '<div class="empty">没有演化规则</div>';
+
+    const $m = document.getElementById('evo-metrics');
+    const steps = metrics.steps || [];
+    $m.innerHTML = steps.length ? steps.map(s => `
+      <div class="kv">
+        <code>${esc(s.scenario)}.${esc(s.step)}</code>
+        · 样本 ${s.total} · 成功 ${s.ok} / 超时 ${s.timeout} / 失败 ${s.error}
+        · 连续超时 <b style="color:${s.consecutive_timeouts >= 10 ? '#ff7b72' : '#9fd0ff'}">${s.consecutive_timeouts}</b>
+        · 失败率 ${Math.round(s.failure_rate * 100)}% · p95 ${Math.round(s.p95_duration_ms)}ms
+      </div>`).join('') : '<div class="empty">暂无观测数据，点左侧「注入 10 次超时」试试</div>';
+  } catch (e) {
+    document.getElementById('evo-rules').innerHTML = `<div class="msg err">加载失败：${esc(e.message)}</div>`;
+  }
+}
+
+document.getElementById('evo-simulate').onclick = async () => {
+  const $out = document.getElementById('evo-out');
+  const scenario = document.getElementById('evo-scenario').value.trim();
+  const step = document.getElementById('evo-step').value.trim();
+  try {
+    const r = await fetch('/api/evolution/simulate', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({scenario, step, count: 10, outcome: 'timeout', duration_ms: 15000})
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || JSON.stringify(data));
+    $out.innerHTML = `<div class="msg ok">已注入 ${data.injected} 次超时 → ${esc(scenario)}.${esc(step)}，当前连续超时 ${data.stats.consecutive_timeouts} 次</div>`;
+    await loadEvolution();
+  } catch (e) {
+    $out.innerHTML = `<div class="msg err">注入失败：${esc(e.message)}</div>`;
+  }
+};
+
+document.getElementById('evo-reset').onclick = async () => {
+  try {
+    const r = await fetch('/api/evolution/reset', {method: 'POST'});
+    const d = await r.json();
+    lastProposals = [];
+    document.getElementById('evo-out').innerHTML = `<div class="msg">指标已清空（${esc(String(d.cleared ?? 0))} 条观测），冷静期已复位（${esc(String(d.cooldowns_cleared ?? 0))} 条）</div>`;
+    await loadEvolution();
+  } catch (e) {
+    document.getElementById('evo-out').innerHTML = `<div class="msg err">复位失败：${esc(e.message)}</div>`;
+  }
+};
+
+document.getElementById('evo-evaluate').onclick = async () => {
+  const $out = document.getElementById('evo-out');
+  $out.innerHTML = '<div class="msg">评估中…</div>';
+  try {
+    const r = await fetch('/api/evolution/evaluate', {method: 'POST'});
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || JSON.stringify(data));
+    lastProposals = data.proposals || [];
+    if (!lastProposals.length) {
+      const diags = data.diagnostics || [];
+      const lines = diags.map(d => {
+        if (d.status === 'cooldown') {
+          return `<div class="msg">规则 <code>${esc(d.rule)}</code> 处于冷静期，还需等待 <b style="color:#ffcf8b">${esc(String(d.cooldown_remaining))}s</b>（防震荡，共 ${esc(String(d.cooldown_seconds))}s）。指标已达标，等冷静期结束后再评估即可。</div>`;
+        }
+        if (d.status === 'no_data') {
+          return `<div class="msg">规则 <code>${esc(d.rule)}</code> 暂无观测数据（目标 ${esc(d.target)}）。先注入超时观测。</div>`;
+        }
+        if (d.status === 'below_threshold') {
+          const th = d.threshold || {};
+          const st = d.stats || {};
+          return `<div class="msg">规则 <code>${esc(d.rule)}</code> 指标未达阈值：连续超时 ${esc(String(st.consecutive_timeouts))}/${esc(String(th.consecutive_timeouts ?? '-'))}，失败率 ${esc(String(st.failure_rate))}/${esc(String(th.failure_rate_above ?? '-'))}，p95 ${esc(String(st.p95_duration_ms))}/${esc(String(th.p95_duration_above_ms ?? '-'))}ms。</div>`;
+        }
+        if (d.status === 'disabled') {
+          return `<div class="msg">规则 <code>${esc(d.rule)}</code> 已禁用。</div>`;
+        }
+        return `<div class="msg">规则 <code>${esc(d.rule)}</code>：${esc(d.status)}</div>`;
+      });
+      $out.innerHTML = lines.length
+        ? lines.join('')
+        : '<div class="msg">暂无提案，也没有启用的规则。先注入足够的超时观测。</div>';
+      return;
+    }
+    $out.innerHTML = lastProposals.map((p, i) => {
+      const changes = Object.entries(p.changes || {}).map(([k, v]) =>
+        `<code>${esc(k)}: ${esc(String(v.from))} → <b style="color:#9ce8b4">${esc(String(v.to))}</b></code>`
+      ).join(' &nbsp; ');
+      return `<div class="msg ok" style="display:block">
+        <b>提案 ${i + 1}：${esc(p.rule)}</b><br>
+        目标 <code>${esc(p.scenario)}.${esc(p.step)}</code><br>
+        依据：${esc(p.reason)}<br>
+        变更：${changes}<br>
+        ${p.alert ? `告警：<span style="color:#ffcf8b">${esc(p.alert)}</span><br>` : ''}
+        <button type="button" class="evo-apply" data-rule="${esc(p.rule)}" style="margin-top:8px">应用提案（落盘 + 热加载）</button>
+      </div>`;
+    }).join('');
+    document.querySelectorAll('.evo-apply').forEach(btn => {
+      btn.onclick = () => applyEvolution(btn.dataset.rule);
+    });
+  } catch (e) {
+    $out.innerHTML = `<div class="msg err">评估失败：${esc(e.message)}</div>`;
+  }
+};
+
+async function applyEvolution(rule) {
+  const $out = document.getElementById('evo-out');
+  $out.innerHTML = '<div class="msg">原子落盘 + 契约校验 + 热加载中…</div>';
+  try {
+    const r = await fetch('/api/evolution/apply', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({rule})
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || JSON.stringify(data));
+    $out.innerHTML = `<div class="msg ok" style="display:block">
+      <b>✓ 已应用规则 ${esc(data.rule)}</b><br>
+      文件：${esc(data.path)}<br>
+      变更：${Object.entries(data.before || {}).map(([k, v]) =>
+        `<code>${esc(k)}: ${esc(String(v))} → <b style="color:#9ce8b4">${esc(String(data.after[k]))}</b></code>`
+      ).join(' &nbsp; ')}<br>
+      热加载：${data.hot_reloaded ? '已生效 ✓' : '稍后自动重试'}<br>
+      ${data.alert ? `告警：<span style="color:#ffcf8b">${esc(data.alert)}</span>` : ''}
+    </div>`;
+    await loadEvolution();
+  } catch (e) {
+    $out.innerHTML = `<div class="msg err">应用失败（原配置未改动）：${esc(e.message)}</div>`;
+  }
+}
+
+loadForms();
+loadMappings();
+loadGraph();
+loadEvolution();
+</script>
+</body>
+</html>

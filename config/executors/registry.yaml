@@ -1,0 +1,72 @@
+# 执行器绑定层：反向声明——执行器列出「我能干哪些 capability」。
+executors:
+  - name: local_functions
+    kind: python
+    capabilities: [normalize_query, query_order, summarize_order]
+    config:
+      functions:
+        normalize_query: config_agent.demo.normalize_query
+        query_order: config_agent.demo.query_order
+        summarize_order: config_agent.demo.summarize_order
+    timeout: 3
+    retries: 1
+    circuit_breaker:
+      failure_threshold: 3
+      reset_after: 5
+
+  - name: http_orders
+    kind: http
+    capabilities: [query_order_http]
+    config:
+      base_url: http://127.0.0.1:9000
+      endpoints:
+        query_order_http: /orders/{order_id}
+      method: GET
+    timeout: 2
+    retries: 1
+
+  - name: intent_llm
+    kind: llm
+    capabilities: [classify_intent]
+    config:
+      # 不写则用 app.yaml 的 model；env 覆盖可整体换模型。
+      instructions_hint: 只输出契约字段
+    timeout: 30
+    retries: 2
+
+  # 内置只读工具：绑定到 builtin_tools 里的普通函数，复用同一套 python 执行器。
+  - name: builtin_readonly
+    kind: python
+    capabilities: [read_file, glob_files, grep_files, web_fetch]
+    config:
+      functions:
+        read_file: config_agent.builtin_tools.read_file
+        glob_files: config_agent.builtin_tools.glob_files
+        grep_files: config_agent.builtin_tools.grep_files
+        web_fetch: config_agent.builtin_tools.web_fetch
+    timeout: 15
+    retries: 0
+
+  # 只读 SQLite：SQL 与 db_path 全在 YAML，参数用命名占位符绑定，绝不拼接。
+  - name: local_rules_db
+    kind: sqlite
+    capabilities: [check_compliance, fetch_policy]
+    config:
+      db_path: config/data/rules.db   # 相对项目根；绝对路径需 allow_absolute: true
+      queries:
+        check_compliance: "SELECT rule_id, description, severity FROM compliance_rules WHERE rule_id = :rule_id"
+        fetch_policy: "SELECT policy_key, content, owner FROM policies WHERE policy_key = :policy_key"
+    timeout: 3
+    retries: 0
+
+  # 客户投诉场景：离线纯函数，无外部副作用（发邮件只记录到内存）。
+  - name: complaint_offline
+    kind: python
+    capabilities: [query_tracking, generate_compensation, send_email]
+    config:
+      functions:
+        query_tracking: config_agent.complaint_demo.query_tracking
+        generate_compensation: config_agent.complaint_demo.generate_compensation
+        send_email: config_agent.complaint_demo.send_email
+    timeout: 3
+    retries: 0

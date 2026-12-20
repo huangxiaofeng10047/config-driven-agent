@@ -1,0 +1,11 @@
+environment: prod
+executors:
+  - name: http_orders
+    config:
+      base_url: https://api.example.com
+      endpoints:
+        query_order_http: /v2/orders/{order_id}
+    retries: 2
+    circuit_breaker:
+      failure_threshold: 5
+      reset_after: 30

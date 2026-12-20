@@ -1,0 +1,27 @@
+name: order_support
+description: 订单查询 → 摘要的离线可跑场景
+start_step: normalize_query
+input_schema:
+  type: object
+  properties:
+    text: {type: string}
+  required: [text]
+steps:
+  - name: normalize_query
+    capability: normalize_query
+    args:
+      text: "{{ input.text }}"
+
+  - name: query_order
+    capability: query_order
+    depends_on: [normalize_query]
+    args:
+      order_id: "{{ steps.normalize_query.output.order_id }}"
+
+  - name: summarize_order
+    capability: summarize_order
+    depends_on: [query_order]
+    args:
+      order_id: "{{ steps.query_order.output.order_id }}"
+      amount: "{{ steps.query_order.output.amount }}"
+      status: "{{ steps.query_order.output.status }}"

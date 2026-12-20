@@ -1,0 +1,265 @@
+# 能力抽象层：只声明输入/输出契约，不写「谁来做」。
+capabilities:
+  - name: normalize_query
+    description: 从用户自然语言中提取订单号与检索关键词
+    input_schema:
+      type: object
+      properties:
+        text: {type: string, description: 用户原始输入}
+      required: [text]
+    output_schema:
+      type: object
+      properties:
+        order_id: {type: string}
+        keywords: {type: array, items: {type: string}}
+      required: [order_id, keywords]
+
+  - name: query_order
+    description: 按订单号查询订单
+    input_schema:
+      type: object
+      properties:
+        order_id: {type: string}
+      required: [order_id]
+    output_schema:
+      type: object
+      properties:
+        order_id: {type: string}
+        # 业务例外：未结算时 amount 可以是 "N/A"，契约用 anyOf 容纳而不是拒收。
+        amount:
+          anyOf:
+            - {type: number}
+            - {type: string}
+          description: 金额，未结算时为 N/A
+        status: {type: string}
+        tracking_number: {type: string, description: 关联运单号，供投诉场景查物流}
+      required: [order_id, amount, status]
+    validation_rules:
+      - field: amount
+        allowed_strings: ["N/A"]
+
+  - name: query_order_http
+    description: 通过 HTTP 查询订单（演示 endpoint 由 YAML 提供）
+    input_schema:
+      type: object
+      properties:
+        order_id: {type: string}
+      required: [order_id]
+    output_schema:
+      type: object
+      properties:
+        order_id: {type: string}
+        amount: {anyOf: [{type: number}, {type: string}]}
+        status: {type: string}
+      required: [order_id, amount, status]
+
+  - name: summarize_order
+    description: 把订单查询结果压成一句人话
+    input_schema:
+      type: object
+      properties:
+        order_id: {type: string}
+        amount: {anyOf: [{type: number}, {type: string}]}
+        status: {type: string}
+      required: [order_id, amount, status]
+    output_schema:
+      type: object
+      properties:
+        summary: {type: string}
+      required: [summary]
+
+  - name: classify_intent
+    description: 判断用户意图并给出置信度
+    input_schema:
+      type: object
+      properties:
+        text: {type: string}
+        recovered_at: {type: string}
+      required: [text]
+    output_schema:
+      type: object
+      properties:
+        intent: {type: string, description: 意图标签，如 query_order / refund / small_talk}
+        confidence: {type: number, description: 0 到 1 的置信度}
+      required: [intent, confidence]
+    validation_rules:
+      - field: confidence
+        min_value: 0
+
+  # ---- 内置只读工具：文件读取/通配/搜索 + Web 抓取 ----
+  # 由 python 执行器绑定到 config_agent.builtin_tools.*，安全边界在函数内实现。
+  - name: read_file
+    description: 读取项目内的文本文件（只读）。path 相对项目根，越界会被拒绝。
+    input_schema:
+      type: object
+      properties:
+        path: {type: string, description: 文件路径，相对项目根}
+      required: [path]
+    output_schema:
+      type: object
+      properties:
+        ok: {type: boolean}
+        path: {type: string}
+        content: {type: string}
+        truncated: {type: boolean}
+        bytes: {type: integer}
+        error: {type: string}
+      required: [ok]
+
+  - name: glob_files
+    description: 在项目内按 glob 模式查找文件（只读），返回相对路径列表。
+    input_schema:
+      type: object
+      properties:
+        pattern: {type: string, description: glob 模式，如 **/*.py}
+        path: {type: string, description: 搜索起始目录，默认项目根}
+      required: [pattern]
+    output_schema:
+      type: object
+      properties:
+        ok: {type: boolean}
+        pattern: {type: string}
+        root: {type: string}
+        matches: {type: array, items: {type: string}}
+        count: {type: integer}
+        error: {type: string}
+      required: [ok]
+
+  - name: grep_files
+    description: 在项目内按正则搜索文本行（只读），返回命中的文件与行号。
+    input_schema:
+      type: object
+      properties:
+        pattern: {type: string, description: 正则表达式}
+        path: {type: string, description: 搜索起始目录，默认项目根}
+        glob: {type: string, description: 文件名过滤，默认 *}
+        case_sensitive: {type: boolean, description: 是否区分大小写，默认 false}
+      required: [pattern]
+    output_schema:
+      type: object
+      properties:
+        ok: {type: boolean}
+        pattern: {type: string}
+        hits:
+          type: array
+          items:
+            type: object
+            properties:
+              path: {type: string}
+              line: {type: integer}
+              text: {type: string}
+        count: {type: integer}
+        truncated: {type: boolean}
+        error: {type: string}
+      required: [ok]
+
+  - name: web_fetch
+    description: 抓取公开网页正文。仅 http/https，禁内网地址，可用 allowed_domains 做域名白名单。
+    input_schema:
+      type: object
+      properties:
+        url: {type: string, description: 要抓取的 http/https URL}
+        allowed_domains: {type: string, description: 逗号分隔的域名白名单，如 example.com,docs.python.org；空为不限}
+      required: [url]
+    output_schema:
+      type: object
+      properties:
+        ok: {type: boolean}
+        url: {type: string}
+        status_code: {type: integer}
+        content_type: {type: string}
+        content: {type: string}
+        truncated: {type: boolean}
+        bytes: {type: integer}
+        error: {type: string}
+      required: [ok]
+
+  - name: check_compliance
+    description: 按规则编号查询合规规则（只读本地 SQLite 规则库）
+    input_schema:
+      type: object
+      properties:
+        rule_id: {type: string, description: 规则编号，如 R001}
+      required: [rule_id]
+    output_schema:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              rule_id: {type: string}
+              description: {type: string}
+              severity: {type: string}
+            required: [rule_id, description, severity]
+      required: [rows]
+
+  - name: fetch_policy
+    description: 按策略键查询策略内容（只读本地 SQLite 规则库）
+    input_schema:
+      type: object
+      properties:
+        policy_key: {type: string, description: 策略键，如 refund}
+      required: [policy_key]
+    output_schema:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              policy_key: {type: string}
+              content: {type: string}
+              owner: {type: string}
+            required: [policy_key, content, owner]
+      required: [rows]
+
+  - name: query_tracking
+    description: 按运单号查询物流状态与预计到达时间（离线模拟）
+    input_schema:
+      type: object
+      properties:
+        tracking_number: {type: string, description: 运单号}
+      required: [tracking_number]
+    output_schema:
+      type: object
+      properties:
+        status: {type: string}
+        arrival_time: {type: string, description: 预计到达时间，ISO 8601}
+        carrier: {type: string}
+      required: [status, arrival_time, carrier]
+
+  - name: generate_compensation
+    description: 按订单状态与延误天数计算补偿（离线模拟，无资金副作用）
+    input_schema:
+      type: object
+      properties:
+        order_status: {type: string, description: 订单状态}
+        delay_days: {type: string, description: 延误天数；模板渲染产出字符串，函数内部转 int}
+      required: [order_status, delay_days]
+    output_schema:
+      type: object
+      properties:
+        eligible: {type: boolean}
+        amount: {type: number}
+        reason: {type: string}
+      required: [eligible, amount, reason]
+
+  - name: send_email
+    description: 记录待发送邮件到内存，不调用真实邮件服务（离线模拟）
+    input_schema:
+      type: object
+      properties:
+        to: {type: string, description: 收件邮箱}
+        content: {type: string, description: 邮件正文（JSON 字符串）}
+      required: [to, content]
+    output_schema:
+      type: object
+      properties:
+        ok: {type: boolean}
+        to: {type: string}
+        sent: {type: integer}
+        error: {type: string}
+      required: [ok, to]

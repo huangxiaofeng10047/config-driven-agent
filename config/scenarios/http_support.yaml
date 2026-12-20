@@ -1,0 +1,13 @@
+name: http_support
+description: HTTP 执行器示例，endpoint / base_url 全部来自环境覆盖
+start_step: fetch_order
+input_schema:
+  type: object
+  properties:
+    order_id: {type: string}
+  required: [order_id]
+steps:
+  - name: fetch_order
+    capability: query_order_http
+    args:
+      order_id: "{{ input.order_id }}"

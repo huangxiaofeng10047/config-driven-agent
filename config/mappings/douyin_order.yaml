@@ -1,0 +1,14 @@
+# AI 配置生成的映射契约：把外部系统字段/状态映射参数化进配置，
+# prompt 由这些字段动态拼装，LLM 输出再用 CapabilitySpec 严格校验。
+name: douyin_order_query
+description: 抖音小店订单查询，需返回订单状态、实付金额、商品列表
+target_capability: douyin_order_query
+field_mapping:
+  dw_order_id: order_id
+  actual_amount: amount
+  product_list: items
+status_mapping:
+  PAID: confirmed
+  SHIPPED: shipped
+  FINISHED: delivered
+output_fields: [status, amount, items]

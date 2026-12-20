@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>配置驱动 Agent · Chat</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #181b22; --bubble-user: #2b6cb0; --bubble-ai: #242833;
+    --text: #e6e8ee; --muted: #8b93a5; --border: #2a2f3a; --accent: #4fd1c5;
+    --side-active: #222934; --danger: #e06c75;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+    background: var(--bg); color: var(--text); height: 100vh; display: flex; }
+  /* 左侧会话栏 */
+  #sidebar { width: 260px; flex: none; border-right: 1px solid var(--border); background: var(--panel);
+    display: flex; flex-direction: column; }
+  .side-head { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex;
+    align-items: center; justify-content: space-between; }
+  .side-head strong { font-size: 13px; font-weight: 600; }
+  #side-new { background: var(--accent); color: #06201d; border: none; font-weight: 600; }
+  #side-new:hover { color: #06201d; border-color: var(--accent); opacity: .9; }
+  #session-list { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+  .sess { position: relative; padding: 9px 30px 9px 10px; border-radius: 7px; cursor: pointer;
+    border: 1px solid transparent; }
+  .sess:hover { background: var(--bg); }
+  .sess.active { background: var(--side-active); border-color: var(--border); }
+  .sess-title { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sess-meta { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .sess-del { position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+    border: none; padding: 3px 6px; font-size: 13px; color: var(--muted); opacity: 0; line-height: 1; }
+  .sess:hover .sess-del, .sess.active .sess-del { opacity: 1; }
+  .sess-del:hover { color: var(--danger); border-color: transparent; }
+  .side-empty { color: var(--muted); font-size: 12px; padding: 14px 10px; line-height: 1.6; }
+  /* 右侧主区 */
+  main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  header { padding: 12px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center;
+    justify-content: space-between; background: var(--panel); }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  header .meta { font-size: 12px; color: var(--muted); }
+  .bar { display: flex; gap: 8px; align-items: center; }
+  button { background: transparent; color: var(--muted); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+  button:hover { color: var(--text); border-color: var(--muted); }
+  #messages { flex: 1; overflow-y: auto; padding: 24px 20px; display: flex; flex-direction: column; gap: 16px; }
+  .msg { max-width: 78%; padding: 10px 14px; border-radius: 12px; line-height: 1.6; white-space: pre-wrap;
+    word-break: break-word; font-size: 14px; }
+  .msg.user { align-self: flex-end; background: var(--bubble-user); color: #fff; border-bottom-right-radius: 3px; }
+  .msg.ai { align-self: flex-start; background: var(--bubble-ai); border-bottom-left-radius: 3px; }
+  .msg.system { align-self: center; color: var(--muted); font-size: 12px; background: none; padding: 0; }
+  .msg .cursor { display: inline-block; width: 7px; height: 15px; background: var(--accent);
+    vertical-align: text-bottom; animation: blink 1s steps(2) infinite; margin-left: 2px; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .tool-wrap { align-self: flex-start; max-width: 78%; width: fit-content; }
+  .tool-row { background: #1b2029; border: 1px solid var(--border); border-radius: 8px;
+    margin-bottom: 5px; font-size: 12px; overflow: hidden; }
+  .tool-row summary { padding: 6px 10px; cursor: pointer; color: var(--accent); list-style: none;
+    display: flex; align-items: center; gap: 7px; }
+  .tool-row summary::-webkit-details-marker { display: none; }
+  .tool-row summary::before { content: '▸'; color: var(--muted); transition: transform .15s; }
+  .tool-row[open] summary::before { transform: rotate(90deg); }
+  .tool-icon { font-size: 11px; background: rgba(79,209,197,.15); padding: 1px 6px; border-radius: 4px; }
+  .tool-icon.skill { background: rgba(159,122,234,.18); color: #c4a5ff; }
+  .tool-body { padding: 8px 10px; border-top: 1px solid var(--border); color: var(--muted);
+    white-space: pre-wrap; word-break: break-word; max-height: 200px; overflow-y: auto; font-family: ui-monospace, monospace; font-size: 11px; }
+  .tool-name { color: var(--text); font-weight: 600; }
+  #input-bar { border-top: 1px solid var(--border); padding: 12px 20px; display: flex; gap: 10px;
+    background: var(--panel); }
+  #input { flex: 1; resize: none; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px; font-size: 14px; font-family: inherit; max-height: 120px; }
+  #input:focus { outline: none; border-color: var(--accent); }
+  #send { background: var(--accent); color: #06201d; border: none; font-weight: 600; padding: 0 22px;
+    font-size: 14px; border-radius: 8px; }
+  #send:disabled { opacity: .5; cursor: not-allowed; }
+  .hint { font-size: 11px; color: var(--muted); }
+</style>
+</head>
+<body>
+<aside id="sidebar">
+  <div class="side-head">
+    <strong>会话</strong>
+    <button id="side-new" title="新建会话">+ 新会话</button>
+  </div>
+  <div id="session-list"><div class="side-empty">暂无会话<br>发送第一条消息后会出现在这里</div></div>
+</aside>
+
+<main>
+  <header>
+    <div>
+      <h1>配置驱动 Agent · Chat</h1>
+      <div class="meta" id="model-meta">加载中…</div>
+    </div>
+    <div class="bar">
+      <span class="hint" id="session-meta">新会话</span>
+      <a href="/config" style="color:var(--accent);text-decoration:none;font-size:12px;padding:5px 8px;border:1px solid var(--border);border-radius:6px">配置表单</a>
+      <button id="new-chat">新会话</button>
+    </div>
+  </header>
+
+  <div id="messages"></div>
+
+  <div id="input-bar">
+    <textarea id="input" rows="1" placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea>
+    <button id="send">发送</button>
+  </div>
+</main>
+
+<script>
+const $messages = document.getElementById('messages');
+const $input = document.getElementById('input');
+const $send = document.getElementById('send');
+const $modelMeta = document.getElementById('model-meta');
+const $sessionMeta = document.getElementById('session-meta');
+const $sessionList = document.getElementById('session-list');
+
+let sessionId = localStorage.getItem('config-agent-session') || null;
+let busy = false;
+let skillNames = new Set();
+
+function addMsg(role, text) {
+  const el = document.createElement('div');
+  el.className = 'msg ' + role;
+  el.textContent = text;
+  $messages.appendChild(el);
+  $messages.scrollTop = $messages.scrollHeight;
+  return el;
+}
+
+const SKILL_TOOLS = new Set(['list_skills', 'load_skill', 'read_skill_file']);
+
+function addToolRow(name, args, result) {
+  let wrap = $messages._lastToolWrap;
+  if (!wrap || wrap._done) {
+    wrap = document.createElement('div');
+    wrap.className = 'tool-wrap';
+    $messages.appendChild(wrap);
+    $messages._lastToolWrap = wrap;
+  }
+  const row = document.createElement('details');
+  row.className = 'tool-row';
+  const isSkill = SKILL_TOOLS.has(name);
+  const label = isSkill ? '技能' : '工具';
+  const argStr = Object.keys(args || {}).length ? JSON.stringify(args, null, 2) : '';
+  const summary = `<span class="tool-icon ${isSkill ? 'skill' : ''}">${label}</span>` +
+    `<span class="tool-name">${escapeHtml(name)}</span>` +
+    (argStr ? `<span style="color:var(--muted)">${escapeHtml(argStr.replace(/\s+/g, ' ').slice(0, 40))}</span>` : '');
+  const sum = document.createElement('summary');
+  sum.innerHTML = summary;
+  const body = document.createElement('div');
+  body.className = 'tool-body';
+  body.textContent = result
+    ? (argStr ? `参数:\n${argStr}\n\n结果:\n` : '') + result
+    : (argStr ? `参数:\n${argStr}` : '执行中…');
+  row._argStr = argStr;
+  row.appendChild(sum); row.appendChild(body);
+  wrap.appendChild(row);
+  $messages.scrollTop = $messages.scrollHeight;
+  return row;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
+function idleLabel(sec) {
+  if (sec < 60) return '刚刚';
+  if (sec < 3600) return Math.floor(sec / 60) + ' 分钟前';
+  return Math.floor(sec / 3600) + ' 小时前';
+}
+
+async function loadSessions() {
+  try {
+    const r = await fetch('/api/sessions');
+    const list = await r.json();
+    $sessionList.innerHTML = '';
+    if (!list.length) {
+      $sessionList.innerHTML = '<div class="side-empty">暂无会话<br>发送第一条消息后会出现在这里</div>';
+      return;
+    }
+    // 服务端按插入顺序返回，最近更新的排前面
+    list.sort((a, b) => a.idle_seconds - b.idle_seconds);
+    for (const s of list) {
+      const el = document.createElement('div');
+      el.className = 'sess' + (s.session_id === sessionId ? ' active' : '');
+      el.dataset.id = s.session_id;
+      el.innerHTML = `<div class="sess-title">${escapeHtml(s.title || '新会话')}</div>` +
+        `<div class="sess-meta">${s.turns} 轮 · ${idleLabel(s.idle_seconds)}</div>`;
+      const del = document.createElement('button');
+      del.className = 'sess-del';
+      del.textContent = '×';
+      del.title = '删除会话';
+      del.addEventListener('click', (e) => { e.stopPropagation(); deleteSession(s.session_id); });
+      el.appendChild(del);
+      el.addEventListener('click', () => switchSession(s.session_id));
+      $sessionList.appendChild(el);
+    }
+  } catch (e) {
+    $sessionList.innerHTML = '<div class="side-empty">会话列表加载失败</div>';
+  }
+}
+
+async function switchSession(id) {
+  if (busy) return;
+  const r = await fetch('/api/sessions/' + id + '/messages');
+  if (!r.ok) { await loadSessions(); return; }
+  const history = await r.json();
+  sessionId = id;
+  localStorage.setItem('config-agent-session', id);
+  $messages.innerHTML = '';
+  for (const m of history) addMsg(m.role === 'user' ? 'user' : 'ai', m.text);
+  $messages._lastToolWrap = null;
+  $sessionMeta.textContent = id.slice(0, 8) + '… · ' + Math.ceil(history.length / 2) + ' 轮';
+  loadSessions();
+}
+
+async function deleteSession(id) {
+  if (busy) return;
+  await fetch('/api/sessions/' + id, {method: 'DELETE'});
+  if (id === sessionId) newChat();
+  else loadSessions();
+}
+
+function newChat() {
+  // 「新会话」只切到空白对话：旧会话保留在服务端，可在左侧列表点回去。
+  // 只有会话条目的 × 按钮（deleteSession）才会真正删除。
+  sessionId = null;
+  localStorage.removeItem('config-agent-session');
+  $messages.innerHTML = '';
+  $messages._lastToolWrap = null;
+  $sessionMeta.textContent = '新会话';
+  loadConfig();
+  loadSessions();
+}
+
+async function loadConfig() {
+  try {
+    const r = await fetch('/api/config');
+    const c = await r.json();
+    const parts = ['模型: ' + c.model];
+    if (c.skills && c.skills.length) parts.push(c.skills.length + ' 个技能');
+    if (c.capability_tools_enabled) parts.push(c.capabilities.length + ' 个能力工具');
+    $modelMeta.textContent = parts.join(' · ');
+    skillNames = new Set((c.skills || []).map(s => s.name));
+    if (!$messages.children.length) addMsg('system', c.welcome);
+  } catch (e) {
+    $modelMeta.textContent = '服务未连接';
+  }
+}
+
+async function send() {
+  const text = $input.value.trim();
+  if (!text || busy) return;
+  busy = true;
+  $send.disabled = true;
+  $input.value = '';
+  addMsg('user', text);
+  // 工具过程容器放在 AI 气泡之前；无工具调用时它是空的、不可见。
+  const toolWrap = document.createElement('div');
+  toolWrap.className = 'tool-wrap';
+  $messages.appendChild(toolWrap);
+  $messages._lastToolWrap = toolWrap;
+  const aiEl = addMsg('ai', '');
+  const cursor = document.createElement('span');
+  cursor.className = 'cursor';
+  aiEl.appendChild(cursor);
+  let content = '';
+
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({message: text, session_id: sessionId}),
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, {stream: true});
+      const blocks = buffer.split('\n\n');
+      buffer = blocks.pop();
+      for (const block of blocks) {
+        let event = 'message', data = '';
+        for (const line of block.split('\n')) {
+          if (line.startsWith('event: ')) event = line.slice(7);
+          else if (line.startsWith('data: ')) data += line.slice(6);
+        }
+        if (!data) continue;
+        let payload;
+        try { payload = JSON.parse(data); } catch { continue; }
+        if (event === 'delta') {
+          content += payload.text;
+          aiEl.textContent = content;
+          aiEl.appendChild(cursor);
+          $messages.scrollTop = $messages.scrollHeight;
+        } else if (event === 'tool_call') {
+          $messages._lastToolWrap = toolWrap;
+          addToolRow(payload.name, payload.args, null);
+        } else if (event === 'tool_result') {
+          $messages._lastToolWrap = toolWrap;
+          // 找到最近一次同名且未完成的调用填充结果
+          const rows = toolWrap.querySelectorAll('.tool-row');
+          let target = null;
+          for (let i = rows.length - 1; i >= 0; i--) {
+            if (rows[i]._result === undefined) { target = rows[i]; break; }
+          }
+          if (target) {
+            target._result = payload.content;
+            target.querySelector('.tool-body').textContent =
+              (target._argStr ? '参数:\n' + target._argStr + '\n\n结果:\n' : '') + payload.content;
+          } else {
+            const extra = addToolRow(payload.name, {}, payload.content);
+            extra._result = payload.content;
+          }
+        } else if (event === 'done') {
+          toolWrap._done = true;
+          sessionId = payload.session_id;
+          localStorage.setItem('config-agent-session', sessionId);
+          $sessionMeta.textContent = sessionId.slice(0, 8) + '… · ' + payload.turns + ' 轮';
+          loadSessions();
+        } else if (event === 'error') {
+          aiEl.textContent = '错误: ' + payload.message;
+        }
+      }
+    }
+    if (!content) aiEl.textContent = '（无内容）';
+  } catch (e) {
+    aiEl.textContent = '连接失败: ' + e.message;
+  } finally {
+    cursor.remove();
+    busy = false;
+    $send.disabled = false;
+    $input.focus();
+  }
+}
+
+$send.addEventListener('click', send);
+// 中文/日文输入法：合成期间的 Enter 是「选字」不是「发送」，必须排除，
+// 否则会误发送 + 输入法合成结束把候选词写回输入框（表现为发送后内容还在）。
+let composing = false;
+$input.addEventListener('compositionstart', () => { composing = true; });
+$input.addEventListener('compositionend', () => { composing = false; });
+$input.addEventListener('keydown', (e) => {
+  if (e.isComposing || composing || e.keyCode === 229) return;
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+});
+document.getElementById('new-chat').addEventListener('click', newChat);
+document.getElementById('side-new').addEventListener('click', newChat);
+
+loadConfig();
+loadSessions();
+// 刷新后自动恢复上次会话的历史
+if (sessionId) switchSession(sessionId);
+</script>
+</body>
+</html>

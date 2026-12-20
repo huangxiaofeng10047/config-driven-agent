@@ -1,0 +1,23 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# 测试/演化临时产物
+tests/.tmp_reload/
+tests/_mcp_tmp/
+.test-tmp/
+.evolve-validate-*/
+*.evolving
+
+# 浏览器演示截图（本地佐证，不进代码仓库）
+docs/knowledge-graph-demo/
+
+# 编辑器/系统
+.DS_Store
+*.miora
+
+# 本地环境变量
+.env

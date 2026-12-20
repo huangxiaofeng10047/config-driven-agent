@@ -1,0 +1,32 @@
+name: config-agent-demo
+version: 1
+environment: dev
+model: ollama:qwen3:8b
+# pydantic-ai v2 要求显式给出 Ollama 地址（OpenAI 兼容端点，带 /v1）
+ollama_base_url: http://127.0.0.1:11434/v1
+
+chat:
+  # model 留空则复用顶层 model；instructions 是对话 agent 的系统提示词
+  model:
+  instructions: 你是一个友好、简洁的中文助手。回答要直接、有用，不啰嗦。
+  welcome: 你好，我是配置驱动 Agent。有什么可以帮你？
+  ttl_seconds: 3600
+  # 技能包（<skills_dir>/*/SKILL.md）与 YAML 能力工具，默认都启用。
+  # 指向本机 Agent Skills 根目录即可接入 poteto 等技能包；留空用项目自带 skills/。
+  # poteto 技能间用 ../<技能名>/SKILL.md 互相引用，因此要指向整个技能根目录，
+  # 才能让被引用的关联技能也命中。支持 ~ 开头的家目录路径。
+  skills_dir: ~/.workbuddy/skills
+  skills_enabled: true
+  capability_tools_enabled: true
+  # 上下文构建：把 workspace 文件与 memory 拼进 system prompt。
+  # 路径相对项目根；~ 展开家目录；绝对路径原样使用。
+  context:
+    enabled: true
+    workspace_dir: ~/.workbuddy/user-8bdbd6a9-8c39-4ab1-ae76-ea7b38fe5ef2-personal
+    workspace_files: [AGENTS.md, SOUL.md, USER.md, TOOLS.md]
+    memory_dir: ~/.workbuddy/memory
+    memory_recent_days: 3
+    memory_files: [MEMORY.md]
+    include_skills: true
+    include_runtime: true
+    max_chars: 6000

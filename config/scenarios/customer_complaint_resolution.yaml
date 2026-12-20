@@ -1,0 +1,35 @@
+name: customer_complaint_resolution
+description: 客户投诉全流程自动化处理（离线可跑：查订单→查物流→算补偿→记录邮件）
+start_step: query_order
+input_schema:
+  type: object
+  properties:
+    order_id: {type: string, description: 投诉订单号，以 1 结尾命中延迟物流样例}
+    customer_email: {type: string, description: 客户邮箱}
+  required: [order_id, customer_email]
+steps:
+  - name: query_order
+    capability: query_order
+    args:
+      order_id: "{{ input.order_id }}"
+
+  - name: query_tracking
+    capability: query_tracking
+    depends_on: [query_order]
+    args:
+      tracking_number: "{{ steps.query_order.output.tracking_number }}"
+
+  - name: generate_compensation
+    capability: generate_compensation
+    depends_on: [query_order, query_tracking]
+    args:
+      order_status: "{{ steps.query_order.output.status }}"
+      # 渲染产出字符串，与契约 delay_days: string 对齐；函数内部再转 int。
+      delay_days: "{{ (now() - to_datetime(steps.query_tracking.output.arrival_time)).days }}"
+
+  - name: send_email
+    capability: send_email
+    depends_on: [generate_compensation]
+    args:
+      to: "{{ input.customer_email }}"
+      content: "{{ steps.generate_compensation.output | tojson }}"
